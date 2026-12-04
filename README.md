@@ -102,7 +102,9 @@ USB-C end** of the Flipper, where the 125 kHz coil is.
 > repositioning until they climb; the app's *"Move to find coupling"* hint is telling
 > you exactly this. Expect to hunt for the sweet spot, and expect it to be intermittent.
 
-The bundled dump is a **demo placeholder** — load or read your own tag. For what
+The bundled dump is a **demo placeholder**: the app writes it to the dump folder as
+`hitag2_demo.hitag` when the dump browser opens on a folder without dumps, so there is
+something to pick under **Saved** and **Emulate**. Load or read your own tag. For what
 each menu does and when to use it, see the [reference](docs/REFERENCE.md).
 
 ## How it works

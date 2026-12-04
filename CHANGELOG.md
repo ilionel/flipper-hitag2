@@ -1,6 +1,30 @@
 # Changelog
 
 ## Unreleased
+- **`Emulate → <type>` now prompts for the dump to emulate.** The top-level
+  `Emulate → Hitag1/Hitag2/Hitag S` menu never asked: it emulated the dump in memory (the demo
+  dump after startup, then whatever was last read or loaded), with no on-screen indication of
+  which card was on the wire, so you could emulate the wrong credential without knowing. It now
+  opens the file browser each time, so you always choose (and therefore know) what is emulated.
+  `Card → Emulate` is unchanged: it still emulates the card you just read/loaded, the one the
+  card menu you came from is showing.
+- **The demo dump is now a file.** So that Emulate still works out of the box, the app writes
+  the bundled demo dump to the dump folder as `hitag2_demo.hitag` when the dump browser opens
+  on a folder without any `.hitag` dump. It shows up under **Saved** like any other dump,
+  and comes back for as long as it would be the only one.
+- **`OK` on a message screen no longer starts an emulation.** `OK` emulated the dump in memory on
+  every content screen, also on the result and message screens that do not offer `OK:Emulate`
+  and show no card. It now acts only on a card's Info screen.
+- **A file that is no Hitag dump says so and leaves the loaded card intact.** A `.hitag` file
+  with a short or invalid `Pages` line used to overwrite part of the dump in memory before the
+  load failed, and the failure was silent.
+- **`Back` on an emulation just stops it, also after a sniff.** A sniff earlier in the session
+  left its flag set, so `Back` on a later emulation ran the sniff's finish: the sniff's result
+  screen, or after a password sniff the Hitag2 password setting overwritten with page 1 of the
+  emulated dump.
+- **Firmware patch: seven stray API rows removed.** `firmware/rtf-hal.patch` added seven
+  `st25tb_poller_*` rows to `api_symbols.csv` for functions that are in neither Momentum nor
+  the patch, so the first build after applying it stopped at the API check. The rows are gone.
 - **CI.** A GitHub Actions workflow now builds and runs the off-device unit tests
   (frame classifier, CRC-8, Hitag2 cipher) with warnings-as-errors on every push and
   pull request — no Flipper SDK needed, so regressions in those critical pure modules

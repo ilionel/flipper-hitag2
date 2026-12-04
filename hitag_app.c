@@ -42,6 +42,13 @@ typedef struct {
     bool can_emulate; // OK acts as Emulate (false for message screens)
 } HitagContentModel;
 
+// The bundled demo dump: a Hitag2 password-mode tag.
+// p0=UID 12345678, p1=pwd MIKR (password mode), p4="DEMO"; p5-7 = test patterns.
+static const uint8_t hitag_demo_pages[32] = {
+    0x12, 0x34, 0x56, 0x78, 0x4D, 0x49, 0x4B, 0x52, 0x00, 0x00, 0x00,
+    0x00, 0x06, 0xAA, 0x48, 0x54, 0x44, 0x45, 0x4D, 0x4F, 0xAA, 0xAA,
+    0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
+
 static void hitag_emulate_current(HitagApp* app);
 static void hitag_start_autotune(HitagApp* app);
 static void hitag_finish_sniff(HitagApp* app);
@@ -232,7 +239,12 @@ static bool hitag_content_input(InputEvent* event, void* ctx) {
         return true;
     }
     if(event->key == InputKeyOk && event->type == InputTypeShort) {
-        if(app->has_data) hitag_emulate_by_type(app); // OK on the Info screen = emulate this card
+        // OK on the Info screen = emulate this card, and only there (where "OK:Emulate" is shown):
+        // a message screen shows no card, so OK must not put the dump in memory on the wire.
+        bool can_emulate = false;
+        with_view_model(
+            app->content_view, HitagContentModel * m, { can_emulate = m->can_emulate; }, false);
+        if(can_emulate && app->has_data) hitag_emulate_by_type(app);
         return true;
     }
     return false; // Back -> previous-callback (card menu)
@@ -585,6 +597,9 @@ static bool hitag_scan_input(InputEvent* event, void* ctx) {
 
 static void hitag_show_scan(HitagApp* app, const char* title, bool emulating, bool detecting) {
     app->emulating = emulating;
+    // An emulation is not a sniff. A sniff earlier in the session leaves scan_is_sniff set, and
+    // Back on the emulation would then run the sniff's finish instead of just stopping.
+    if(emulating) app->scan_is_sniff = false;
     app->found = false;
     app->emu_prev_pwd = 0; // reset haptic edge-detect for a fresh emulate/autotune session
     app->emu_prev_read = 0;
@@ -862,7 +877,7 @@ static void hitag_finish_sniff(HitagApp* app) {
 
 /* ---------------------------------- save / load ----------------------------------- */
 
-static bool hitag_save_file(HitagApp* app, const char* name) {
+static bool hitag_save_file(HitagApp* app, const char* name, const uint8_t* pages) {
     storage_simply_mkdir(app->storage, HITAG_DIR);
     FuriString* path = furi_string_alloc_printf("%s/%s%s", HITAG_DIR, name, HITAG_EXT);
     FlipperFormat* ff = flipper_format_file_alloc(app->storage);
@@ -870,7 +885,7 @@ static bool hitag_save_file(HitagApp* app, const char* name) {
     do {
         if(!flipper_format_file_open_always(ff, furi_string_get_cstr(path))) break;
         if(!flipper_format_write_header_cstr(ff, "Flipper Hitag dump", 1)) break;
-        if(!flipper_format_write_hex(ff, "Pages", app->last_pages, 32)) break;
+        if(!flipper_format_write_hex(ff, "Pages", pages, 32)) break;
         ok = true;
     } while(false);
     flipper_format_free(ff);
@@ -891,7 +906,11 @@ static bool hitag_load_path(HitagApp* app, const char* path) {
                       furi_string_equal_str(hdr, "Flipper Hitag dump");
         furi_string_free(hdr);
         if(!hdr_ok) break;
-        if(!flipper_format_read_hex(ff, "Pages", app->last_pages, 32)) break;
+        // Read into a local buffer first: the read fills its buffer byte by byte before it fails,
+        // so a short or invalid "Pages" line would leave the dump in memory half overwritten.
+        uint8_t pages[32];
+        if(!flipper_format_read_hex(ff, "Pages", pages, sizeof(pages))) break;
+        memcpy(app->last_pages, pages, sizeof(pages));
         // Recover the tag family from the filename prefix (hitag1_/hitag2_/hitags_) so a later
         // Save keeps it; default Hitag2 for anything else.
         const char* fn = strrchr(path, '/');
@@ -914,7 +933,7 @@ static void hitag_text_input_cb(void* ctx) {
                  app->storage, app->loaded_path, furi_string_get_cstr(np)) == FSE_OK;
         app->renaming = false;
     } else {
-        ok = hitag_save_file(app, app->save_name);
+        ok = hitag_save_file(app, app->save_name, app->last_pages);
     }
     if(ok) {
         // the dump now exists on disk -> it's a Saved dump (card shows Rename/Delete)
@@ -927,19 +946,55 @@ static void hitag_text_input_cb(void* ctx) {
     hitag_show_card(app); // back to the card menu
 }
 
-// Native-style file browser: pick a .hitag dump.
+// true if the dump folder holds a .hitag dump the file browser would list: it takes the
+// extension in any case and hides dot files
+static bool hitag_have_dumps(HitagApp* app) {
+    File* dir = storage_file_alloc(app->storage);
+    bool found = false;
+    if(storage_dir_open(dir, HITAG_DIR)) {
+        FileInfo info;
+        char name[256]; // a long file name has up to 255 characters
+        const size_t ext = strlen(HITAG_EXT);
+        while(!found && storage_dir_read(dir, &info, name, sizeof(name))) {
+            size_t len = strlen(name);
+            found = !file_info_is_dir(&info) && name[0] != '.' && len > ext &&
+                    strcasecmp(name + len - ext, HITAG_EXT) == 0;
+        }
+    }
+    storage_dir_close(dir); // must be called even if the open failed
+    storage_file_free(dir);
+    return found;
+}
+
+// The bundled demo dump as a real file: "Emulate -> <type>" always asks which dump to emulate, so
+// on a dump folder without any dump there would be nothing to pick. Written when the browser is
+// about to open on such a folder (so a demo file the user deleted does not come back as long as
+// they have dumps of their own), and never over a file that is there.
+static void hitag_seed_demo(HitagApp* app) {
+    if(hitag_have_dumps(app)) return;
+    if(storage_file_exists(app->storage, HITAG_DIR "/" HITAG_DEMO_NAME HITAG_EXT)) return;
+    hitag_save_file(app, HITAG_DEMO_NAME, hitag_demo_pages);
+}
+
+// Native-style file browser: pick a .hitag dump. On a folder without dumps the demo is put there
+// first; a chosen file that is no dump is reported, and the loaded card stays as it was.
 static bool hitag_pick_file(HitagApp* app) {
     storage_simply_mkdir(app->storage, HITAG_DIR);
+    hitag_seed_demo(app);
     FuriString* path = furi_string_alloc_set_str(HITAG_DIR);
     DialogsFileBrowserOptions opts;
     dialog_file_browser_set_basic_options(&opts, HITAG_EXT, NULL);
     opts.base_path = HITAG_DIR;
-    bool ok = dialog_file_browser_show(app->dialogs, path, path, &opts) &&
-              hitag_load_path(app, furi_string_get_cstr(path));
+    bool picked = dialog_file_browser_show(app->dialogs, path, path, &opts);
+    bool ok = picked && hitag_load_path(app, furi_string_get_cstr(path));
     if(ok) {
         // remember the file so the card's Rename/Delete act on it
         strncpy(app->loaded_path, furi_string_get_cstr(path), sizeof(app->loaded_path) - 1);
         app->loaded_path[sizeof(app->loaded_path) - 1] = 0;
+    } else if(picked) {
+        // a file was chosen and is no dump: say so (the loaded card is as it was)
+        notification_message(app->notifications, &sequence_error);
+        hitag_show_message(app, "Load", "Not a Hitag dump file");
     }
     furi_string_free(path);
     return ok;
@@ -1246,6 +1301,24 @@ void hitag_emulate_by_type(HitagApp* app) {
         hitag_handle_emulate(app); // Hitag2: password/crypto auto-selected from the config
 }
 
+// The top-level "Emulate -> <type>" menu: it has no card on screen, so it asks which dump to
+// emulate and emulates that one as the chosen family. Emulating the dump in memory instead (the
+// demo after startup, later whatever was last read or loaded) would give no clue what goes on
+// the wire. If the browser is cancelled or the file is no dump, the card in memory stays as it
+// was.
+void hitag_emulate_pick(HitagApp* app, HitagTagType family) {
+    if(!hitag_pick_file(app)) return;
+    app->has_data = true;
+    app->from_sniff = false;
+    app->from_saved = true; // a dump from a file, as after "Saved"
+    if(family == HitagTypeHt1)
+        hitag_emulate_hitag1(app);
+    else if(family == HitagTypeHtS)
+        hitag_emulate_hitagS(app);
+    else
+        hitag_handle_emulate(app); // Hitag2: password/crypto auto-selected from the config
+}
+
 // Delete the loaded .hitag file (card action, Saved dumps only) -> back to the main menu.
 void hitag_card_delete(HitagApp* app) {
     if(app->loaded_path[0]) {
@@ -1414,17 +1487,12 @@ int32_t hitag_app(void* p) {
     // factory-default settings (keys + tuning + debug); the saved settings.conf, if any, is
     // loaded over these once storage is open, below.
     hitag_config_defaults(app);
-    // preload a DEMO dump so Emulate/Autotune run out of the box (no file browser).
-    // p0=UID 12345678, p1=pwd MIKR (password mode), p4="DEMO"; p5-7 = test patterns.
-    {
-        static const uint8_t badge[32] = {
-            0x12, 0x34, 0x56, 0x78, 0x4D, 0x49, 0x4B, 0x52, 0x00, 0x00, 0x00,
-            0x00, 0x06, 0xAA, 0x48, 0x54, 0x44, 0x45, 0x4D, 0x4F, 0xAA, 0xAA,
-            0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
-        memcpy(app->last_pages, badge, 32);
-        app->has_data = true;
-        app->tag_type = HitagTypeHt2; // the preloaded demo is a Hitag2 password-mode dump
-    }
+    // preload the DEMO dump, so a dump is in memory from the start. To emulate it out of the box,
+    // pick it in the file browser of the Emulate menu: hitag_seed_demo() writes it to the dump
+    // folder when the browser opens on a folder without dumps.
+    memcpy(app->last_pages, hitag_demo_pages, sizeof(app->last_pages));
+    app->has_data = true;
+    app->tag_type = HitagTypeHt2; // the preloaded demo is a Hitag2 password-mode dump
 
     app->worker_mutex = furi_mutex_alloc(FuriMutexTypeRecursive);
     app->gui = furi_record_open(RECORD_GUI);

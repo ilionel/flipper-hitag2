@@ -156,14 +156,16 @@ static void hitag_submenu_cb(void* ctx, uint32_t index) {
     case HitagMenuSniffHtS82xx:
         hitag_start_read(app, HitagWorkerSettingSniffHitagS82xx, "Sniff HtS 82xx");
         break;
+    // Top-level "Emulate -> <type>": no card context, so the user picks the dump to emulate
+    // instead of whatever was last read or loaded being reused silently.
     case HitagMenuEmulate:
-        hitag_handle_emulate(app);
+        hitag_emulate_pick(app, HitagTypeHt2);
         break;
     case HitagMenuEmulateHt1:
-        hitag_emulate_hitag1(app);
+        hitag_emulate_pick(app, HitagTypeHt1);
         break;
     case HitagMenuEmulateHtS:
-        hitag_emulate_hitagS(app);
+        hitag_emulate_pick(app, HitagTypeHtS);
         break;
     case HitagMenuEmuSettings:
         hitag_handle_emu_settings(app);
