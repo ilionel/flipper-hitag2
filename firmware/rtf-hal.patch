@@ -1,5 +1,5 @@
 diff --git a/targets/f7/api_symbols.csv b/targets/f7/api_symbols.csv
-index 0179b6a..fb81b85 100644
+index 0179b6a..15e8e6e 100644
 --- a/targets/f7/api_symbols.csv
 +++ b/targets/f7/api_symbols.csv
 @@ -1,5 +1,5 @@
@@ -24,26 +24,6 @@ index 0179b6a..fb81b85 100644
  Function,+,furi_hal_rfid_set_read_period,void,uint32_t
  Function,+,furi_hal_rfid_set_read_pulse,void,uint32_t
  Function,+,furi_hal_rfid_tim_emulate_dma_start,void,"uint32_t*, uint32_t*, size_t, FuriHalRfidDMACallback, void*"
-@@ -3443,12 +3451,19 @@ Function,+,st25tb_get_type_from_uid,St25tbType,const uint8_t*
- Function,+,st25tb_get_uid,const uint8_t*,"const St25tbData*, size_t*"
- Function,+,st25tb_is_equal,_Bool,"const St25tbData*, const St25tbData*"
- Function,+,st25tb_load,_Bool,"St25tbData*, FlipperFormat*, uint32_t"
-+Function,+,st25tb_poller_auto_tune_write_delay,St25tbError,"St25tbPoller*, uint8_t"
-+Function,+,st25tb_poller_get_min_reliable_delay_us,uint32_t,St25tbPoller*
-+Function,+,st25tb_poller_get_tx_power,uint8_t,St25tbPoller*
- Function,+,st25tb_poller_get_uid,St25tbError,"St25tbPoller*, uint8_t*"
- Function,+,st25tb_poller_halt,St25tbError,St25tbPoller*
- Function,+,st25tb_poller_initiate,St25tbError,"St25tbPoller*, uint8_t*"
- Function,+,st25tb_poller_read_block,St25tbError,"St25tbPoller*, uint32_t*, uint8_t"
- Function,+,st25tb_poller_select,St25tbError,"St25tbPoller*, uint8_t*"
- Function,+,st25tb_poller_send_frame,St25tbError,"St25tbPoller*, const BitBuffer*, BitBuffer*, uint32_t"
-+Function,+,st25tb_poller_sense_write_time_us,St25tbError,"St25tbPoller*, uint8_t, uint32_t*"
-+Function,+,st25tb_poller_set_tx_power,void,"St25tbPoller*, uint8_t"
-+Function,+,st25tb_poller_set_write_delay_us,void,"St25tbPoller*, uint32_t"
-+Function,+,st25tb_poller_stress_cutoff,St25tbError,"St25tbPoller*, uint8_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t*"
- Function,+,st25tb_poller_sync_detect_type,St25tbError,"Nfc*, St25tbType*"
- Function,+,st25tb_poller_sync_read,St25tbError,"Nfc*, St25tbData*"
- Function,+,st25tb_poller_sync_read_block,St25tbError,"Nfc*, uint8_t, uint32_t*"
 diff --git a/targets/f7/furi_hal/furi_hal_rfid.c b/targets/f7/furi_hal/furi_hal_rfid.c
 index 34bb3a5..813622e 100644
 --- a/targets/f7/furi_hal/furi_hal_rfid.c

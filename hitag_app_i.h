@@ -25,6 +25,7 @@
 #define HITAG_EXT ".hitag"
 #define HITAG_CONF EXT_PATH("apps_data/hitag/settings.conf") // persisted keys + tuning + debug
 #define HITAG_NAME_LEN 32
+#define HITAG_DEMO_NAME "hitag2_demo" // the bundled demo dump as a file (see hitag_seed_demo)
 
 #define HITAG_LINE_LEN 24
 #define HITAG_LINES_MAX 12
@@ -171,6 +172,7 @@ void hitag_start_detect(HitagApp* app);
 void hitag_start_read(HitagApp* app, HitagWorkerSetting setting, const char* title);
 void hitag_handle_emulate(HitagApp* app);
 void hitag_emulate_by_type(HitagApp* app);
+void hitag_emulate_pick(HitagApp* app, HitagTagType family); // top-level Emulate: asks which dump
 void hitag_emulate_hitag1(HitagApp* app);
 void hitag_emulate_hitagS(HitagApp* app);
 void hitag_emulate_ht2_crypto(HitagApp* app);

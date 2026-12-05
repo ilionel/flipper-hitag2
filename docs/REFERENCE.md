@@ -51,7 +51,7 @@ screen: they gather a secret the reader puts on the wire (see the sniff rows bel
 | **Card → Emulate** | Emulates the current card **in its own family** (Hitag1 / Hitag2 / Hitag S). | Hitag2 auto-picks password vs crypto from the dump's config page (see below). |
 | **Card → Save** | Names and writes the current card as a `.hitag` dump; the name carries the family prefix. | A sniff saves as `hitag2_pw_<pwd>`; a read as `hitag1_/hitag2_/hitags_<UID>`. |
 | **Card → Rename / Delete** | Shown only for a **Saved** dump: rename or remove the file on disk. | Acts on the loaded file under `apps_data/hitag`. |
-| **Emulate → Hitag1 / Hitag2 / Hitag S** | Emulate **without reading first**, picking the family explicitly (mirrors Read). | Uses the current in-memory dump. Hitag2 auto-selects password vs **crypto** from its config page. |
+| **Emulate → Hitag1 / Hitag2 / Hitag S** | Emulate **without reading first**, picking the family explicitly (mirrors Read). | **Opens the file browser to choose the dump to emulate**, so what goes on the wire is always the file you pick, never a stale in-memory card. On an empty dump folder the bundled demo (`hitag2_demo`) is there to pick. Hitag2 auto-selects password vs **crypto** from its config page. |
 | **Settings → Emulation tuning** | Mode / Timing / `T_wresp` / Lean logs (see below). | Tunes the Hitag2 emulate reply. |
 | **Settings → Hitag2 password** | Edit the 4-byte Hitag2 password. | Default `MIKR` (`4D 49 4B 52`) = the public NXP factory-default. |
 | **Settings → Hitag S key** | Edit the 6-byte Hitag S / Hitag2-crypto key. | Default `ONMIKR` (`4F 4E 4D 49 4B 52`), the Proxmark3 default `-k`. |
