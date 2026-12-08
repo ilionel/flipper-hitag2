@@ -101,4 +101,21 @@ emulate reply timing against a real reader before trusting the rebase.
 ## `decode_scope.py` — off-device decode of the emulate self-scope
 
 Reconstructs the Manchester waveform from an `emuscope_*.txt` cell dump (the realized per-cell
-timing of the last emulate reply) to inspect the preamble/data boundary. See its `--help`.
+timing of the last emulate reply) to inspect the preamble/data boundary.
+
+```bash
+python3 tools/decode_scope.py emuscope_0405_1312.txt --expect 12345678
+python3 tools/decode_scope.py --selftest     # verify the decoder on synthetic data
+```
+
+It prints three things:
+- the recovered **preamble length + data bits** (with `--expect <hex>` an unambiguous
+  known-preamble decode that reports `MATCH` / `shifted` / `MISMATCH` — the framing-shift bug
+  shows up as `shifted`);
+- a **timing-quality report**: how far each emitted cell lands from the ideal half-bit grid.
+  That jitter is what a strict reader rejects, so it is a direct, off-device readout of how
+  clean the reply is — the cells flagged "marginal" are where the reply drifts out of spec;
+- the self-calibrated half-bit unit (robust to capture jitter).
+
+`--selftest` round-trips the decoder on synthetic replies (clean and jittered) and is run in
+CI, so a regression in the decode/estimation path fails the build. Pure Python 3, no deps.

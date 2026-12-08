@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- **`tools/decode_scope.py`: timing-quality report + self-test.** The emulate self-scope
+  decoder now prints, per reply, how far each emitted cell lands from the ideal half-bit grid
+  (mean / worst / marginal-cell list) — a direct off-device readout of how clean the reply is,
+  and where it drifts out of spec. With `--expect <hex>` it also does an unambiguous
+  known-preamble decode (`MATCH` / `shifted` / `MISMATCH`). The half-bit estimator is now
+  robust to capture jitter (was mis-estimating on all-ones / alternating replies), and a new
+  `--selftest` round-trips the decoder on synthetic data and runs in CI.
 - **CI compiles the whole FAP.** New `tools/build_check.sh`: builds the app with ufbt against
   the official SDK (pinned) plus the RTF HAL declarations from `firmware/rtf-hal.patch`
   (warnings as errors, link, import check). CI runs it next to the unit tests. The `.fap` is

@@ -18,6 +18,10 @@ jobs:
       - name: Build & run (warnings as errors)
         run: make -C test CFLAGS="-O2 -Wall -Wextra -Werror -std=c11"
 
+      # Pure-Python diagnostic tool: its decoder self-test must pass (no deps, no SDK).
+      - name: decode_scope self-test
+        run: python3 tools/decode_scope.py --selftest
+
   fap-build:
     name: FAP compile check (official SDK + RTF HAL headers)
     runs-on: ubuntu-latest
