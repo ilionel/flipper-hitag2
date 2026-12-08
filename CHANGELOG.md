@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- **CI compiles the whole FAP.** New `tools/build_check.sh`: builds the app with ufbt against
+  the official SDK (pinned) plus the RTF HAL declarations from `firmware/rtf-hal.patch`
+  (warnings as errors, link, import check). CI runs it next to the unit tests. The `.fap` is
+  a compile check only — it targets the official SDK's API, not the patched firmware.
+- **Fix: `tools/codegen_fp.py` fingerprinted only the function prologue.** It stopped at the
+  first `furi_check` label (~36 of ~2,600 instructions of `emulate_thread`), so earlier
+  "identical codegen" verdicts were unproven. It now covers the whole symbol. Re-checked with
+  the fixed tool: the `hitag_store_page()` refactor had changed `emulate_thread`'s code (the
+  sniffed-password store, +4 instructions shifting the rest), so that one site is open-coded
+  again — `emulate_thread` is byte-identical to before the refactor.
 - **Unread pages are shown as unknown.** *Info* prints `--------` for a page that was never
   captured (a partial Hitag S read, a sniff) instead of zeros that look like real data. Saved
   dumps record the captured-pages mask in a new optional `Known` key; older dumps without it

@@ -210,8 +210,10 @@ typedef enum {
 } Ht2CmdType;
 
 // Store a 32-bit page value MSB-first (as transmitted on air) into pageData[page*4 .. +3].
-// Single source of truth for the byte-split that was open-coded across the read/sniff paths
-// (a mistyped shift in one copy would silently corrupt a page).
+// Single source of truth for the byte-split that was open-coded across the read paths
+// (a mistyped shift in one copy would silently corrupt a page). Not used inside
+// hitag_worker_emulate_thread, which stays open-coded to keep its machine code
+// byte-identical (tools/codegen_fp.py).
 static inline void hitag_store_page(uint8_t* pageData, uint8_t page, uint32_t val) {
     pageData[page * 4 + 0] = (uint8_t)(val >> 24);
     pageData[page * 4 + 1] = (uint8_t)(val >> 16);

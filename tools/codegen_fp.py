@@ -85,24 +85,57 @@ _ADDR_DISASM = re.compile(r"^\s*[0-9a-f]+:\t")       # "  a4:\t"
 _ADDR_RELOC = re.compile(r"^\s*[0-9a-f]+: (R_)")     # "  a4: R_ARM_..."
 
 
+_LINE_ADDR = re.compile(r"^\s*([0-9a-f]+):[ \t]")     # address of an insn or reloc line
+_SYM_HEADER = re.compile(r"^([0-9a-f]+) <(.+)>:$")    # "0000005a <sukima3609>:"
+
+
+def _func_size(objdump, obj, func):
+    """Size of `func` from the object's symbol table (objdump -t)."""
+    syms = subprocess.run(
+        [objdump, "-t", obj], capture_output=True, text=True, check=True
+    ).stdout
+    for ln in syms.splitlines():
+        parts = ln.split()
+        if parts and parts[-1] == func and "F" in parts[1:-3]:
+            return int(parts[-2], 16)
+    raise SystemExit(f"symbol {func} not found in the symbol table")
+
+
 def fingerprint(candidate_c, cdb_path, func, tu_name="hitag_worker.c"):
     with tempfile.TemporaryDirectory() as wd:
         obj, objdump = compile_tu(candidate_c, cdb_path, wd, tu_name)
+        size = _func_size(objdump, obj, func)
         dis = subprocess.run(
             [objdump, "-dr", obj], capture_output=True, text=True, check=True
         ).stdout
-    lines, grab = [], False
+    # Take every insn/reloc line in [start, start+size). The range comes from the symbol
+    # size, NOT from the next blank line: furi_check/furi_crash plant local labels
+    # (sukimaNNNN) inside the function, which objdump prints as "<label>:" headers after a
+    # blank line — stopping there fingerprinted only the code before the first furi_check.
+    lines, start, end = [], None, None
     for ln in dis.splitlines():
-        if re.match(rf"^[0-9a-f]+ <{re.escape(func)}>:$", ln):
-            grab = True
+        if ln.startswith("Disassembly of section") and lines:
+            break  # -ffunction-sections: the next section restarts its addresses at 0
+        h = _SYM_HEADER.match(ln)
+        if h:
+            if h.group(2) == func:
+                start = int(h.group(1), 16)
+                end = start + size
+            continue  # a header line (the function's or an inner label's) is not code
+        if start is None:
             continue
-        if grab:
-            if ln.strip() == "":       # blank line = end of the function's section
-                break
-            ln = _ADDR_DISASM.sub("", ln)      # drop the volatile instruction address
-            ln = _ADDR_RELOC.sub(r"\1", ln)    # drop the volatile reloc r_offset
-            ln = re.sub(r"[ \t]+", " ", ln).rstrip()  # normalize whitespace
-            lines.append(ln)
+        m = _LINE_ADDR.match(ln)
+        if not m:
+            continue  # blank line / "..." / section banner
+        addr = int(m.group(1), 16)
+        if addr < start or addr >= end:
+            if addr >= end and lines:
+                break  # left the function (same section, next symbol)
+            continue
+        ln = _ADDR_DISASM.sub("", ln)      # drop the volatile instruction address
+        ln = _ADDR_RELOC.sub(r"\1", ln)    # drop the volatile reloc r_offset
+        ln = re.sub(r"[ \t]+", " ", ln).rstrip()  # normalize whitespace
+        lines.append(ln)
     if not lines:
         raise SystemExit(f"symbol {func} not found in the compiled object")
     text = "\n".join(lines) + "\n"

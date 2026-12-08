@@ -1,6 +1,27 @@
 # tools/
 
-Off-device developer tools. Neither ships in the FAP.
+Off-device developer tools. None ships in the FAP.
+
+## `build_check.sh` — compile-check the FAP without the patched firmware tree
+
+Downloads the official Flipper SDK (pinned release) with ufbt, adds the RTF HAL
+declarations from `firmware/rtf-hal.patch` to that local SDK copy (the `furi_hal_rfid.h`
+hunk + the `furi_hal_rfid_rtf_*` API-table entries; idempotent), then runs `ufbt build`:
+every source must compile with warnings as errors, link, and pass the SDK import check.
+CI runs it on every push.
+
+```bash
+tools/build_check.sh                       # SDK + toolchain cached in ~/.ufbt (override: UFBT_HOME)
+FLIPPER_SDK_URL=<sdk.zip> tools/build_check.sh   # build against another SDK zip
+```
+
+The resulting `.fap` targets the official SDK's API, **not** the patched Momentum
+firmware, which would refuse to load it — it proves the code builds, nothing more.
+
+It also sets up the SDK that `codegen_fp.py` needs; then `python3 -m ufbt cdb` writes
+`.vscode/compile_commands.json` (git-ignored). Do **not** use `ufbt vscode_dist` here: it
+overwrites the repo's `.gitignore` (dropping the rules that keep `.hitag` dumps and logs out
+of git) and drops `.clang-format` / `.clangd` / `.editorconfig` into the tree.
 
 ## `codegen_fp.py` — prove a change didn't move the timing-critical machine code
 
@@ -17,8 +38,16 @@ targets** (so a changed call target can't hide behind identical placeholder byte
 volatile address columns stripped. Same fingerprint ⇒ byte-identical instructions and
 identical call/data targets ⇒ **timing-identical**.
 
-Prereq: a built, patched-SDK ufbt project so a `compile_commands.json` exists
-(`ufbt` generates the `.vscode/compile_commands.json`). Point `--cdb` at it, or set `$CDB`.
+Prereq: a `compile_commands.json` (`python3 -m ufbt cdb` writes
+`.vscode/compile_commands.json`; `build_check.sh` sets up an SDK for it). Point
+`--cdb` at it, or set `$CDB`. A/B comparisons (Use 1) are valid under any one SDK; for the
+flags the device build really uses, point at the patched firmware's SDK.
+
+> **Fixed: earlier verdicts covered only the prologue.** Until this fix the fingerprint
+> stopped at the first blank line of the disassembly, but every `furi_check` plants a local
+> label (`sukimaNNNN`) that objdump prints after a blank line — so only the code before the
+> first `furi_check` (~36 of ~2,600 instructions of `emulate_thread`) was compared. The range
+> now comes from the symbol size. Treat exit-0 results obtained before the fix as unproven.
 
 ### Use 1 — refactor guard (same SDK, two source variants)
 
@@ -36,7 +65,8 @@ Empirical result on this function: no helper extraction of `emulate_thread` come
 byte-identical — GCC allocates it as one register arena, so any helper boundary reshuffles
 allocation across the whole function (the diffs are *balanced* — same instruction mix, likely
 iso-cycle — but not iso-bytes). That is why the function is kept monolithic; comments/docs are
-codegen-neutral (proven: adding the phase map above scored exit 0), refactors are not.
+codegen-neutral (the phase-map exit 0 predates the fingerprint fix below, but comments
+cannot change codegen), refactors are not.
 
 Caveat when reading a non-identical `cmp` diff: `furi_check` / `furi_crash` expand to
 uniquely-named local symbols (`sukimaNNNN` on Momentum). objdump then annotates nearby

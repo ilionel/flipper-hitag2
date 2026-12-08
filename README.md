@@ -144,6 +144,12 @@ tests (cross-checked against the Proxmark3 reference):
 make -C test
 ```
 
+The whole FAP can also be compile-checked off-device, without the patched firmware tree:
+[`tools/build_check.sh`](tools/build_check.sh) builds it with ufbt against the official SDK
+plus the RTF HAL declarations from `firmware/rtf-hal.patch`. CI runs both on every push.
+That `.fap` is a compile check only (it targets the official SDK's API) — build against the
+patched firmware's SDK for one you can install.
+
 ## Credits
 
 - Hitag1 + RTF base: [flipperzero-firmware#2658](https://github.com/flipperdevices/flipperzero-firmware/pull/2658).

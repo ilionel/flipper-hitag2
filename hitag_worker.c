@@ -1403,7 +1403,14 @@ static int32_t hitag_worker_emulate_thread(void* thread_context) {
                                     if(sniff_cnt >= 2 &&
                                        worker->workerstatus != HitagStatusRead) {
                                         //store the sniffed password into Hitag2 page 1 (RWD)
-                                        hitag_store_page(worker->tag->pageData, 1, pw);
+                                        // open-coded on purpose (not hitag_store_page): inside
+                                        // emulate_thread the helper's uint8_t* stores make GCC
+                                        // spill/reload pw (+4 insns, shifts the whole function).
+                                        // Keep this function byte-identical (tools/codegen_fp.py).
+                                        worker->tag->pageData[1 * 4 + 0] = pw >> 24 & 0xff;
+                                        worker->tag->pageData[1 * 4 + 1] = pw >> 16 & 0xff;
+                                        worker->tag->pageData[1 * 4 + 2] = pw >> 8 & 0xff;
+                                        worker->tag->pageData[1 * 4 + 3] = pw & 0xff;
                                         worker->tag->pageKnown[1] = 1;
                                         hitag_worker_combine_tag_data(worker->tag);
                                         dolphin_deed(DolphinDeedRfidReadSuccess);

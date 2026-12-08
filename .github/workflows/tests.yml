@@ -17,3 +17,26 @@ jobs:
       # regression in these critical modules fails the build.
       - name: Build & run (warnings as errors)
         run: make -C test CFLAGS="-O2 -Wall -Wextra -Werror -std=c11"
+
+  fap-build:
+    name: FAP compile check (official SDK + RTF HAL headers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # SDK + ARM toolchain (~hundreds of MB): cached across runs, keyed on the build script
+      # (which pins the SDK and ufbt versions).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ufbt
+          key: ufbt-${{ runner.os }}-${{ hashFiles('tools/build_check.sh') }}
+
+      # Compiles every source with warnings as errors, links, and runs the SDK import check.
+      # The resulting .fap targets the official SDK's API, not the patched Momentum firmware,
+      # so it is deliberately NOT published as an artifact (it would not load on the device).
+      - name: Build
+        run: tools/build_check.sh
