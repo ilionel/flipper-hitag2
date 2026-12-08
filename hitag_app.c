@@ -120,17 +120,21 @@ void hitag_build_content(HitagApp* app, const char* title) {
             m->can_emulate = true;
             m->nlines = 0;
             const uint8_t* pg = app->last_pages;
+            const uint8_t* known = app->last_known;
 
-            snprintf(
-                m->lines[m->nlines++],
-                HITAG_LINE_LEN,
-                "UID: %02X%02X%02X%02X",
-                pg[0],
-                pg[1],
-                pg[2],
-                pg[3]);
+            if(known[0])
+                snprintf(
+                    m->lines[m->nlines++],
+                    HITAG_LINE_LEN,
+                    "UID: %02X%02X%02X%02X",
+                    pg[0],
+                    pg[1],
+                    pg[2],
+                    pg[3]);
+            else
+                snprintf(m->lines[m->nlines++], HITAG_LINE_LEN, "UID: --------");
 
-            bool pr = true;
+            bool pr = known[1];
             char asc[5] = {0};
             for(uint8_t i = 0; i < 4; i++) {
                 if(!hitag_printable(pg[4 + i])) {
@@ -139,7 +143,9 @@ void hitag_build_content(HitagApp* app, const char* title) {
                 }
                 asc[i] = (char)pg[4 + i];
             }
-            if(pr) {
+            if(!known[1]) {
+                snprintf(m->lines[m->nlines++], HITAG_LINE_LEN, "Pwd: --------");
+            } else if(pr) {
                 snprintf(
                     m->lines[m->nlines++],
                     HITAG_LINE_LEN,
@@ -162,6 +168,12 @@ void hitag_build_content(HitagApp* app, const char* title) {
 
             snprintf(m->lines[m->nlines++], HITAG_LINE_LEN, "-- pages --");
             for(uint8_t p = 0; p < 8; p++) {
+                if(!known[p]) {
+                    // never captured (e.g. a partial Hitag S read, or a sniff): say so
+                    // instead of printing placeholder zeros that look like real data
+                    snprintf(m->lines[m->nlines++], HITAG_LINE_LEN, "%u: --------", p);
+                    continue;
+                }
                 snprintf(
                     m->lines[m->nlines++],
                     HITAG_LINE_LEN,
@@ -343,8 +355,7 @@ static void hitag_restart_worker(HitagApp* app, HitagWorkerSetting setting) {
 
 // snapshot the worker pages, mark data present, tear down, and show the content view
 static void hitag_finish_to_content(HitagApp* app, const char* title) {
-    uint8_t known[8];
-    hitag_worker_get_pages(app->worker, app->last_pages, known);
+    hitag_worker_get_pages(app->worker, app->last_pages, app->last_known);
     app->has_data = true;
     app->from_sniff = app->scan_is_sniff;
     app->from_saved = false; // a fresh read, not a loaded file
@@ -844,8 +855,7 @@ static void hitag_finish_sniff(HitagApp* app) {
     }
 
     // Hitag2 password sniff (default): recover the reader password into the current dump.
-    uint8_t known[8];
-    hitag_worker_get_pages(app->worker, app->last_pages, known);
+    hitag_worker_get_pages(app->worker, app->last_pages, app->last_known);
     // The captured password is always applied below; the transaction-log FILE is written only
     // with Debug traces on (Emulation settings) — off = clean, no file.
     if(app->debug_traces) hitag_save_sniff_log(app);
@@ -871,6 +881,8 @@ static bool hitag_save_file(HitagApp* app, const char* name) {
         if(!flipper_format_file_open_always(ff, furi_string_get_cstr(path))) break;
         if(!flipper_format_write_header_cstr(ff, "Flipper Hitag dump", 1)) break;
         if(!flipper_format_write_hex(ff, "Pages", app->last_pages, 32)) break;
+        // which pages were actually captured (1) vs never read (0); optional on load
+        if(!flipper_format_write_hex(ff, "Known", app->last_known, 8)) break;
         ok = true;
     } while(false);
     flipper_format_free(ff);
@@ -892,6 +904,11 @@ static bool hitag_load_path(HitagApp* app, const char* path) {
         furi_string_free(hdr);
         if(!hdr_ok) break;
         if(!flipper_format_read_hex(ff, "Pages", app->last_pages, 32)) break;
+        // Optional "Known" mask (dumps saved before it existed have none): absent or
+        // unreadable -> every page counts as known, the historical behaviour.
+        uint8_t kn[8];
+        bool has_known = flipper_format_read_hex(ff, "Known", kn, 8);
+        for(uint8_t p = 0; p < 8; p++) app->last_known[p] = has_known ? (kn[p] != 0) : 1;
         // Recover the tag family from the filename prefix (hitag1_/hitag2_/hitags_) so a later
         // Save keeps it; default Hitag2 for anything else.
         const char* fn = strrchr(path, '/');
@@ -1163,6 +1180,7 @@ static void hitag_setting_mode_cb(VariableItem* item) {
     HitagApp* app = variable_item_get_context(item);
     app->emu_fast = variable_item_get_current_value_index(item) ? 1 : 0;
     variable_item_set_current_value_text(item, app->emu_fast ? "Tolerant" : "Normal");
+    hitag_config_save(app);
 }
 
 // Timing: Fixed (use T_wresp below) vs Auto (autotune sweeps T_wresp and locks on a hit).
@@ -1170,6 +1188,7 @@ static void hitag_setting_timing_cb(VariableItem* item) {
     HitagApp* app = variable_item_get_context(item);
     app->emu_auto = variable_item_get_current_value_index(item) ? 1 : 0;
     variable_item_set_current_value_text(item, app->emu_auto ? "Auto" : "Fixed");
+    hitag_config_save(app);
 }
 
 static void hitag_tuning_wresp_cb(VariableItem* item) {
@@ -1179,6 +1198,7 @@ static void hitag_tuning_wresp_cb(VariableItem* item) {
     char b[12];
     snprintf(b, sizeof(b), "%lu", (unsigned long)v);
     variable_item_set_current_value_text(item, b);
+    hitag_config_save(app);
 }
 
 
@@ -1278,6 +1298,7 @@ void hitag_handle_rename(HitagApp* app) {
 
 void hitag_byte_input_cb(void* ctx) {
     HitagApp* app = ctx;
+    hitag_config_save(app); // the byte input edited a key/password in place: persist it now
     view_dispatcher_switch_to_view(app->view_dispatcher, HitagViewSubmenu);
 }
 
@@ -1348,8 +1369,9 @@ static void hitag_config_defaults(HitagApp* app) {
     app->emu_auto = 0; // Emulation tuning -> Timing: Fixed
 }
 
-// Persist the user-editable settings to settings.conf so they survive a reboot.
-static void hitag_config_save(HitagApp* app) {
+// Persist the user-editable settings to settings.conf so they survive a reboot. Called on every
+// settings change (and once more on exit), so a crash never loses an edit.
+void hitag_config_save(HitagApp* app) {
     storage_simply_mkdir(app->storage, HITAG_DIR);
     FlipperFormat* ff = flipper_format_file_alloc(app->storage);
     do {
@@ -1422,6 +1444,7 @@ int32_t hitag_app(void* p) {
             0x00, 0x06, 0xAA, 0x48, 0x54, 0x44, 0x45, 0x4D, 0x4F, 0xAA, 0xAA,
             0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA};
         memcpy(app->last_pages, badge, 32);
+        memset(app->last_known, 1, sizeof(app->last_known));
         app->has_data = true;
         app->tag_type = HitagTypeHt2; // the preloaded demo is a Hitag2 password-mode dump
     }

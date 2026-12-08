@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- **Unread pages are shown as unknown.** *Info* prints `--------` for a page that was never
+  captured (a partial Hitag S read, a sniff) instead of zeros that look like real data. Saved
+  dumps record the captured-pages mask in a new optional `Known` key; older dumps without it
+  still load, as fully known.
+- **Settings are saved as soon as they change** (keys, emulate tuning, Debug toggles), not
+  only on exit, so a crash no longer loses an edit.
+- **Fix: the Debug menu cursor** now stays on the toggled item (it jumped back to the first
+  line, because the SDK selects by item id, not position).
 - **CI.** A GitHub Actions workflow now builds and runs the off-device unit tests
   (frame classifier, CRC-8, Hitag2 cipher) with warnings-as-errors on every push and
   pull request — no Flipper SDK needed, so regressions in those critical pure modules

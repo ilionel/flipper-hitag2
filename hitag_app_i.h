@@ -140,6 +140,7 @@ typedef struct {
     uint8_t hts_key[6]; // Hitag S crypto key (default ONMIKR) — matches the reader's -k bytes
     uint8_t hts_82xx[4]; // Hitag S 8268/8310 password (default BB DD 33 99)
     uint8_t last_pages[32]; // last read/loaded pages (for Save / Emulate / content)
+    uint8_t last_known[8]; // 1 = page actually captured; 0 = never read (shown as --------)
     char scan_title[24]; // title carried from scan to content view
     char save_name[HITAG_NAME_LEN];
     uint8_t emu_preamble; // emulate reply preamble length (default 4)
@@ -177,6 +178,7 @@ void hitag_emulate_ht2_crypto(HitagApp* app);
 void hitag_handle_emu_settings(HitagApp* app);
 void hitag_byte_input_cb(void* ctx); // byte-input commit (password / Hitag S key / 82xx)
 void hitag_config_reset(HitagApp* app); // Settings -> reset all settings to factory defaults
+void hitag_config_save(HitagApp* app); // persist settings.conf (called on every settings change)
 
 // --- menu builder + navigation (defined in hitag_menu.c, registered by the app) ---
 void hitag_build_menu(HitagApp* app, HitagMenuLevel level);

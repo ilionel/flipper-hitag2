@@ -47,9 +47,9 @@ screen: they gather a secret the reader puts on the wire (see the sniff rows bel
 | **Sniff → Hitag2 password** | Passively logs a **real reader ↔ tag** transaction, recovering the reader's 32-bit password. | Nothing is transmitted; the recovered password fills the Hitag2 password and opens the card menu. |
 | **Sniff → Hitag2 crypto** | Passively collects the reader's **`nR/aR` auth nonces** (the 64-bit crypto-auth frames) and writes them to `nonces_<uid>_<ts>.txt`. | The Flipper only **collects**; on-device key recovery is not feasible — crack the file on a PC with `hitag2crack` (see §6). Needs the tag's UID (read it first). |
 | **Sniff → Hitag S 82xx** | Passively captures the 4-byte **8268/8310 password** the reader writes to virtual page 64. | The captured password is applied to **Settings → Hitag S 82xx pwd**. CRC-checked, so only a clean capture is kept. |
-| **Card → Info** | The scrollable UID / password / page view of the current card. `OK` emulates it. | Reached after any Read / Sniff, or from a Saved dump. |
+| **Card → Info** | The scrollable UID / password / page view of the current card. `OK` emulates it. | Reached after any Read / Sniff, or from a Saved dump. A page that was **never captured** (partial read, sniff) shows as `--------`, not as zeros. |
 | **Card → Emulate** | Emulates the current card **in its own family** (Hitag1 / Hitag2 / Hitag S). | Hitag2 auto-picks password vs crypto from the dump's config page (see below). |
-| **Card → Save** | Names and writes the current card as a `.hitag` dump; the name carries the family prefix. | A sniff saves as `hitag2_pw_<pwd>`; a read as `hitag1_/hitag2_/hitags_<UID>`. |
+| **Card → Save** | Names and writes the current card as a `.hitag` dump; the name carries the family prefix. | A sniff saves as `hitag2_pw_<pwd>`; a read as `hitag1_/hitag2_/hitags_<UID>`. The dump also records which pages were captured (`Known`); older dumps without it load as fully known. |
 | **Card → Rename / Delete** | Shown only for a **Saved** dump: rename or remove the file on disk. | Acts on the loaded file under `apps_data/hitag`. |
 | **Emulate → Hitag1 / Hitag2 / Hitag S** | Emulate **without reading first**, picking the family explicitly (mirrors Read). | Uses the current in-memory dump. Hitag2 auto-selects password vs **crypto** from its config page. |
 | **Settings → Emulation tuning** | Mode / Timing / `T_wresp` / Lean logs (see below). | Tunes the Hitag2 emulate reply. |
@@ -72,7 +72,7 @@ screen: they gather a secret the reader puts on the wire (see the sniff rows bel
 
 > **Settings are persistent.** All of the above (the keys/passwords, the emulate Mode /
 > Timing / `T_wresp`, and the Debug toggles) are saved to `apps_data/hitag/settings.conf`
-> on exit and restored at startup, so they survive a reboot. **Reset to defaults** puts
+> as soon as they change and restored at startup, so they survive a reboot or a crash. **Reset to defaults** puts
 > them all back and saves immediately.
 
 > **Reply preamble (4) and leadbit are fixed** and not exposed: the norm-correct

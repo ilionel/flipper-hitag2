@@ -125,15 +125,18 @@ static void hitag_submenu_cb(void* ctx, uint32_t index) {
     case HitagGroupDebug:
         hitag_build_menu(app, MLDebug);
         return;
-    case HitagMenuDebugTraces: // toggle + rebuild to refresh the label, keep the cursor on it
+    case HitagMenuDebugTraces: // toggle, persist, rebuild to refresh the label, keep the cursor
         app->debug_traces = !app->debug_traces;
+        hitag_config_save(app);
         hitag_build_menu(app, MLDebug);
-        submenu_set_selected_item(app->submenu, 0);
+        // the SDK selects by item id (not position): keep the cursor on the toggled item
+        submenu_set_selected_item(app->submenu, HitagMenuDebugTraces);
         return;
     case HitagMenuLeanLogs:
         app->emu_lean = !app->emu_lean;
+        hitag_config_save(app);
         hitag_build_menu(app, MLDebug);
-        submenu_set_selected_item(app->submenu, 1);
+        submenu_set_selected_item(app->submenu, HitagMenuLeanLogs);
         return;
     case HitagMenuDetect:
         hitag_start_detect(app);
